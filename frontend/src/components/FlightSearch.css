@@ -1,0 +1,21 @@
+.flight-search-container {
+  background-color: var(--white);
+  border-radius: 0.5rem;
+  box-shadow: var(--shadow-lg);
+  padding: 2rem;
+  margin-top: -3rem;
+  position: relative;
+  z-index: 10;
+}
+
+.search-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1rem;
+}
+
+.search-btn {
+  margin-top: 1rem;
+  font-size: 1.1rem;
+  padding: 0.75rem;
+}
