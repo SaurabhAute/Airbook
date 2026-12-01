@@ -21,45 +21,71 @@ app.use(express.urlencoded({ limit: '15mb', extended: true }));
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/airbook';
 
-mongoose.connect(MONGO_URI)
-  .then(async () => {
-    const existingFlightCount = await Flight.countDocuments();
-    if (existingFlightCount === 0) {
-      const flights = buildGlobalFlightSeed({
-        count: 600,
-        startDaysAhead: 1,
-        endDaysAhead: 365
-      });
-      await Flight.insertMany(flights);
-    } else {
-      const [nationalCount, internationalCount] = await Promise.all([
-        Flight.countDocuments({ flightType: 'National' }),
-        Flight.countDocuments({ flightType: 'International' })
-      ]);
+let dbConnectPromise = null;
 
-      const missingTypes = [];
-      if (nationalCount < 10) missingTypes.push('National');
-      if (internationalCount < 10) missingTypes.push('International');
+async function ensureDbConnected() {
+  if (mongoose.connection.readyState === 1) return;
 
-      if (missingTypes.length > 0) {
-        const extraFlights = buildGlobalFlightSeed({
-          count: 600,
-          startDaysAhead: 1,
-          endDaysAhead: 365
-        })
-          .filter((f) => missingTypes.includes(f.flightType))
-          .map((f, idx) => ({
-            ...f,
-            flightNumber: `${f.flightType === 'National' ? 'GN' : 'GI'}${(idx + 1).toString().padStart(4, '0')}`
-          }));
+  if (!dbConnectPromise) {
+    dbConnectPromise = mongoose.connect(MONGO_URI)
+      .then(async () => {
+        const existingFlightCount = await Flight.countDocuments();
+        if (existingFlightCount === 0) {
+          const flights = buildGlobalFlightSeed({
+            count: 600,
+            startDaysAhead: 1,
+            endDaysAhead: 365
+          });
+          await Flight.insertMany(flights);
+        } else {
+          const [nationalCount, internationalCount] = await Promise.all([
+            Flight.countDocuments({ flightType: 'National' }),
+            Flight.countDocuments({ flightType: 'International' })
+          ]);
 
-        if (extraFlights.length > 0) {
-          await Flight.insertMany(extraFlights, { ordered: false });
+          const missingTypes = [];
+          if (nationalCount < 10) missingTypes.push('National');
+          if (internationalCount < 10) missingTypes.push('International');
+
+          if (missingTypes.length > 0) {
+            const extraFlights = buildGlobalFlightSeed({
+              count: 600,
+              startDaysAhead: 1,
+              endDaysAhead: 365
+            })
+              .filter((f) => missingTypes.includes(f.flightType))
+              .map((f, idx) => ({
+                ...f,
+                flightNumber: `${f.flightType === 'National' ? 'GN' : 'GI'}${(idx + 1).toString().padStart(4, '0')}`
+              }));
+
+            if (extraFlights.length > 0) {
+              await Flight.insertMany(extraFlights, { ordered: false });
+            }
+          }
         }
-      }
-    }
-  })
-  .catch((err) => console.log('MongoDB connection error:', err));
+      })
+      .catch((err) => {
+        dbConnectPromise = null;
+        console.log('MongoDB connection error:', err);
+        throw err;
+      });
+  }
+
+  return dbConnectPromise;
+}
+
+ensureDbConnected().catch(() => {});
+
+app.use('/api', async (req, res, next) => {
+  if (req.path.startsWith('/chat') || req.path.startsWith('/airports')) return next();
+  try {
+    await ensureDbConnected();
+    next();
+  } catch {
+    res.status(503).json({ message: 'Database connection unavailable. Please try again shortly.' });
+  }
+});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/airports', airportRoutes);
@@ -72,6 +98,10 @@ app.get('/', (req, res) => {
   res.send('AirBook API is running');
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+module.exports = app;
