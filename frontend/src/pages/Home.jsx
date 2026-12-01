@@ -70,7 +70,7 @@ const Home = ({ category = 'All' }) => {
       </div>
 
       <div className="container search-section">
-        <FlightSearch onSearch={fetchFlights} />
+        <FlightSearch key={category} onSearch={fetchFlights} />
       </div>
 
       <div className="container flights-section">

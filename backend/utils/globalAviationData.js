@@ -1381,17 +1381,28 @@ function calculateFlightTiming(lat1, lon1, lat2, lon2, customDepTime) {
 
 function buildGlobalFlightSeed({ count = 180, startDaysAhead = 7, endDaysAhead = 180 } = {}) {
   const flights = [];
-  const routePool = [];
+  const nationalPool = [];
+  const internationalPool = [];
 
   for (let i = 0; i < globalAirports.length; i += 1) {
     for (let j = 0; j < globalAirports.length; j += 1) {
       if (i !== j) {
-        routePool.push([globalAirports[i], globalAirports[j]]);
+        if (globalAirports[i].country === globalAirports[j].country) {
+          nationalPool.push([globalAirports[i], globalAirports[j]]);
+        } else {
+          internationalPool.push([globalAirports[i], globalAirports[j]]);
+        }
       }
     }
   }
 
-  const shuffledRoutes = routePool.sort(() => Math.random() - 0.5).slice(0, Math.max(count, 50));
+  const targetTotal = Math.max(count, 50);
+  const targetNational = Math.min(nationalPool.length, Math.max(30, Math.round(targetTotal * 0.25)));
+  const targetInternational = Math.min(internationalPool.length, targetTotal - targetNational);
+
+  const selectedNational = nationalPool.sort(() => Math.random() - 0.5).slice(0, targetNational);
+  const selectedInternational = internationalPool.sort(() => Math.random() - 0.5).slice(0, targetInternational);
+  const shuffledRoutes = [...selectedNational, ...selectedInternational].sort(() => Math.random() - 0.5);
 
   shuffledRoutes.forEach(([origin, destination], index) => {
     const airline = globalAirlines[index % globalAirlines.length];

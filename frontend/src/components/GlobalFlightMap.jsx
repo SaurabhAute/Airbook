@@ -1,14 +1,45 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './GlobalFlightMap.css';
 
-const GlobalFlightMap = ({ flights = [] }) => {
+const MAX_MAP_FLIGHTS = 200;
+
+function sampleEvenly(list, limit) {
+  if (list.length <= limit) return list;
+  const step = list.length / limit;
+  const sampled = [];
+  for (let i = 0; i < limit; i += 1) {
+    sampled.push(list[Math.floor(i * step)]);
+  }
+  return sampled;
+}
+
+function selectDisplayFlights(flights) {
+  if (!Array.isArray(flights) || flights.length === 0) return [];
+  if (flights.length <= MAX_MAP_FLIGHTS) return flights;
+
+  const national = flights.filter((f) => f.flightType === 'National');
+  const international = flights.filter((f) => f.flightType === 'International');
+
+  if (national.length > 0 && international.length > 0) {
+    const natLimit = Math.min(national.length, Math.round(MAX_MAP_FLIGHTS * 0.3));
+    const intlLimit = Math.min(international.length, MAX_MAP_FLIGHTS - natLimit);
+    return [
+      ...sampleEvenly(national, natLimit),
+      ...sampleEvenly(international, intlLimit)
+    ];
+  }
+
+  return sampleEvenly(flights, MAX_MAP_FLIGHTS);
+}
+
+const GlobalFlightMap = ({ flights }) => {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const animationRef = useRef(null);
 
-  const displayFlights = flights.slice(0, 70);
+  const displayFlights = useMemo(() => selectDisplayFlights(flights), [flights]);
 
   useEffect(() => {
     if (!mapContainerRef.current || displayFlights.length === 0) return;
@@ -16,7 +47,9 @@ const GlobalFlightMap = ({ flights = [] }) => {
     // Initialize Leaflet Map with Carto Dark Matter Tiles
     const map = L.map(mapContainerRef.current, {
       zoomControl: true,
-      attributionControl: false
+      attributionControl: false,
+      preferCanvas: true,
+      worldCopyJump: true
     }).setView([25.0, 10.0], 2);
 
     mapInstanceRef.current = map;
@@ -65,7 +98,7 @@ const GlobalFlightMap = ({ flights = [] }) => {
       // Plane marker
       const planeIcon = L.divIcon({
         className: 'radar-plane-icon',
-        html: `<div className="radar-plane" title="${flight.airline} (${flight.flightNumber}): ${flight.origin} ➔ ${flight.destination}">✈️</div>`,
+        html: `<div class="radar-plane" title="${flight.airline} (${flight.flightNumber}): ${flight.origin} ➔ ${flight.destination}">✈️</div>`,
         iconSize: [24, 24],
         iconAnchor: [12, 12]
       });
@@ -112,7 +145,7 @@ const GlobalFlightMap = ({ flights = [] }) => {
         mapInstanceRef.current = null;
       }
     };
-  }, [flights]);
+  }, [displayFlights]);
 
   return (
     <div className="global-map-card">
