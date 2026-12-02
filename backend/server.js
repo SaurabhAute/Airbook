@@ -27,7 +27,7 @@ async function ensureDbConnected() {
   if (mongoose.connection.readyState === 1) return;
 
   if (!dbConnectPromise) {
-    dbConnectPromise = mongoose.connect(MONGO_URI)
+    dbConnectPromise = mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 10000 })
       .then(async () => {
         const existingFlightCount = await Flight.countDocuments();
         if (existingFlightCount === 0) {
@@ -66,9 +66,11 @@ async function ensureDbConnected() {
         }
       })
       .catch((err) => {
-        dbConnectPromise = null;
         console.log('MongoDB connection error:', err);
         throw err;
+      })
+      .finally(() => {
+        dbConnectPromise = null;
       });
   }
 
